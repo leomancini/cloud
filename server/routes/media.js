@@ -6,8 +6,11 @@ import sharp from "sharp";
 import { __dirname } from "../config.js";
 import { uploadsDir, upload } from "../upload.js";
 import { picturesDir } from "../pictures.js";
+import { safeFetch, readLimited } from "../safeFetch.js";
 
 const router = Router();
+
+const MAX_PREVIEW_IMAGE_BYTES = 10 * 1024 * 1024;
 
 // Serve uploaded media
 router.get("/api/uploads/:filename", (req, res) => {
@@ -56,6 +59,7 @@ router.options("/api/prefill-media", (req, res) => {
 
 // Open Graph metadata fetch
 router.get("/api/og", async (req, res) => {
+  if (!req.user) return res.status(401).json({ error: "Not logged in" });
   const { url } = req.query;
   if (!url) return res.status(400).json({ error: "url required" });
 
@@ -68,17 +72,13 @@ router.get("/api/og", async (req, res) => {
   }
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    const response = await fetch(parsed.href, {
-      signal: controller.signal,
+    const response = await safeFetch(parsed.href, {
+      timeout: 8000,
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; CloudBot/1.0; +https://cloud.app)",
         "Accept": "text/html,application/xhtml+xml",
       },
-      redirect: "follow",
     });
-    clearTimeout(timeout);
 
     const contentType = response.headers.get("content-type") || "";
     if (!contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
@@ -169,31 +169,34 @@ router.get("/api/og", async (req, res) => {
       siteName: siteName || parsed.hostname,
     });
   } catch (err) {
-    if (err.name === "AbortError") return res.status(504).json({ error: "Request timed out" });
+    if (err.name === "TimeoutError") return res.status(504).json({ error: "Request timed out" });
     res.status(502).json({ error: "Failed to fetch URL" });
   }
 });
 
 // OG image proxy
 router.get("/api/og/image", async (req, res) => {
+  if (!req.user) return res.status(401).end();
   const { url } = req.query;
   if (!url) return res.status(400).end();
   try {
     const parsed = new URL(url);
     if (!["http:", "https:"].includes(parsed.protocol)) return res.status(400).end();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    const response = await fetch(parsed.href, {
-      signal: controller.signal,
+    const response = await safeFetch(parsed.href, {
+      timeout: 10000,
       headers: { "User-Agent": "Mozilla/5.0 (compatible; CloudBot/1.0)" },
-      redirect: "follow",
     });
-    clearTimeout(timeout);
     const ct = response.headers.get("content-type") || "image/jpeg";
-    if (!ct.startsWith("image/")) return res.status(422).end();
+    // SVGs can contain scripts, which would run as this site if opened directly
+    if (!/^image\//i.test(ct) || /svg|xml/i.test(ct)) {
+      await response.body?.cancel();
+      return res.status(422).end();
+    }
+    const buffer = await readLimited(response, MAX_PREVIEW_IMAGE_BYTES);
+    if (!buffer) return res.status(413).end();
     res.setHeader("Content-Type", ct);
-    res.setHeader("Cache-Control", "public, max-age=86400");
-    const buffer = Buffer.from(await response.arrayBuffer());
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, max-age=86400");
     res.send(buffer);
   } catch {
     res.status(502).end();
