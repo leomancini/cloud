@@ -180,8 +180,9 @@ ${threadHasGame ? "IMPORTANT: This thread already contains a mini game you creat
 
   try {
     const response = await anthropic.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 300,
+      model: "claude-haiku-5-5",
+      max_tokens: 600,
+      thinking: { type: "disabled" },
       tools: CLASSIFY_TOOLS,
       tool_choice: { type: "any" },
       messages: [{ role: "user", content }],

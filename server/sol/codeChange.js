@@ -107,7 +107,7 @@ Steps: 1) Read the file(s) you need to change. 2) Use edit_file for targeted rep
     let shortTitle = description.slice(0, 50);
     try {
       const titleRes = await anthropic.messages.create({
-        model: "claude-haiku-4-5-20251001", max_tokens: 30,
+        model: "claude-haiku-5-5", max_tokens: 100, thinking: { type: "disabled" },
         messages: [{ role: "user", content: `Write a concise PR title (max 10 words, no quotes, lowercase) for this change: ${description}` }],
       });
       const generated = titleRes.content[0]?.text?.trim();
