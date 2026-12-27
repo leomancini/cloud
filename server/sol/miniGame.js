@@ -59,11 +59,16 @@ Return ONLY the raw HTML code. No markdown fences, no explanation, no commentary
     let response;
     for (let retry = 0; retry < 3; retry++) {
       try {
-        response = await anthropic.messages.create({
-          model: "claude-opus-4-7",
-          max_tokens: 16384,
+        // Thinking counts toward max_tokens, and a limit this high has to be streamed.
+        response = await anthropic.beta.messages.stream({
+          model: "claude-opus-5-6",
+          max_tokens: 64000,
+          output_config: { effort: "medium" },
+          // If a safety filter declines by mistake, retry on another Claude model.
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
           messages: [{ role: "user", content: prompt }],
-        });
+        }).finalMessage();
         break;
       } catch (e) {
         if (e.status === 429 && retry < 2) {
@@ -73,6 +78,8 @@ Return ONLY the raw HTML code. No markdown fences, no explanation, no commentary
         } else throw e;
       }
     }
+
+    if (response.stop_reason !== "end_turn") throw new Error(`Claude stopped early: ${response.stop_reason}`);
 
     let gameHtml = response.content.find(b => b.type === "text")?.text?.trim();
     if (!gameHtml) return null;

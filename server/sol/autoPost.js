@@ -168,8 +168,9 @@ router.post("/api/sol/auto-post", async (req, res) => {
     }
 
     const response = await anthropic.messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 500,
+      model: "claude-sonnet-5-6",
+      max_tokens: 8000,
+      output_config: { effort: "medium" },
       tools: [{
         name: "create_post",
         description: "Create a post on Cloud",
@@ -191,7 +192,8 @@ router.post("/api/sol/auto-post", async (req, res) => {
           required: ["reason"]
         }
       }],
-      tool_choice: { type: "any" },
+      // Current models don't allow forcing a tool call, so the prompt asks for one.
+      tool_choice: { type: "auto" },
       messages: [{ role: "user", content: [...imageBlocks, { type: "text", text: `You are Sol, an AI member of a small private social feed called Cloud. The members are: ${memberNames}. The current time is ${timeStr}.
 
 Recent posts on the feed (most recent first \u2014 pay most attention to the newest ones):
@@ -207,7 +209,7 @@ Decide whether to make a post right now. You post every ~6 hours but you should 
 
 ${postInstructions}
 
-Choose create_post or skip.` }] }],
+Reply only by calling one tool, create_post or skip.` }] }],
     });
 
     const toolBlock = response.content.find(b => b.type === "tool_use");

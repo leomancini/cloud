@@ -72,7 +72,7 @@ Steps: 1) Read the file(s) you need to change. 2) Use edit_file for targeted rep
       let response;
       for (let retry = 0; retry < 3; retry++) {
         try {
-          response = await anthropic.messages.create({ model: "claude-sonnet-4-6", max_tokens: 8192, tools: agentTools, messages: agentMessages });
+          response = await anthropic.messages.create({ model: "claude-sonnet-5-6", max_tokens: 20000, output_config: { effort: "medium" }, tools: agentTools, messages: agentMessages });
           break;
         } catch (e) {
           if (e.status === 429 && retry < 2) {
@@ -81,6 +81,10 @@ Steps: 1) Read the file(s) you need to change. 2) Use edit_file for targeted rep
             await new Promise(r => setTimeout(r, wait * 1000));
           } else throw e;
         }
+      }
+
+      if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") {
+        throw new Error(`Claude stopped early: ${response.stop_reason}`);
       }
 
       agentMessages.push({ role: "assistant", content: response.content });
